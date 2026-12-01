@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/pdemagny/metrik/compare/v0.1.2...v0.1.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** update pulumi ([3c232bc](https://github.com/pdemagny/metrik/commit/3c232bc1aff091abf2ff4344ed226961edb62744))
+
 ## [0.1.2](https://github.com/pdemagny/metrik/compare/v0.1.1...v0.1.2) (2026-11-16)
 
 
