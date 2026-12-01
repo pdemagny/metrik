@@ -8,8 +8,8 @@
   module in a `go.mod` MUST be justified in the change description.
 - Code MUST NOT introduce abstractions, interfaces, or configuration knobs for requirements that
   do not exist yet (YAGNI).
-- Each app (`apps/demo-api`, `apps/metrik`) and the IaC (`pulumi/`) remain independent Go modules;
-  shared code across them MUST NOT be introduced without an amendment-level justification.
+- Each app (`apps/demo-api`, `apps/metrik`) remains an independent Go module; shared code
+  across them MUST NOT be introduced without an amendment-level justification.
 - Each app's `cmd/<app>/` directory (golang-standards/project-layout) MUST contain only `main` and
   the commands themselves: command definitions, flag and configuration wiring, and run start-up and
   shutdown. All other logic (probing, scheduling, reporting, alerting, circuit breaking, settings
@@ -30,10 +30,10 @@ project's fixed layout: it keeps logic testable without the CLI and easy to find
   never hard-coded.
 - Per-check settings MAY override global defaults; defaults MUST be documented in the example
   config (`apps/metrik/configs/metrik.yaml`).
-- Environment-specific values (dev/prod) MUST live in `configs/*-values.yaml` or the matching
-  Pulumi stack file, not in application code or chart templates.
+- Environment-specific values (dev/prod) MUST live in `configs/*-values.yaml` or
+  install-time flags, not in application code or chart templates.
 
-Rationale: operators must be able to retarget and tune checks without rebuilding images.
+Rationale: whoever deploys Metrik must be able to retarget and tune checks without rebuilding images.
 
 ### III. Observable by Default
 
@@ -59,8 +59,8 @@ Rationale: a health checker must never amplify an outage or leak resources while
 
 ### V. Declarative, Reproducible Delivery
 
-- Each deployable app MUST ship a Helm chart under `deploy/chart` and be deployed through Pulumi
-  stacks (`dev`, `prod`); manual `kubectl apply`/`helm install` MUST NOT be the deployment path.
+- Each deployable app MUST ship a Helm chart under `deploy/chart`; the chart is the
+  deployable unit, installed with the values file of its environment.
 - Images MUST be built with `ko`; containers MUST run as non-root with a restrictive
   `securityContext` and explicit resource requests/limits.
 - Tool versions MUST be pinned in `.mise.toml`, the single source of tool installation. CI
@@ -71,17 +71,17 @@ Rationale: dev and prod must be reproducible from the repository alone.
 
 ## Technology & Deployment Constraints
 
-- Language: Go (version pinned in `.mise.toml`) for apps and IaC.
+- Language: Go (version pinned in `.mise.toml`) for apps.
 - Repository layout: each app follows golang-standards/project-layout: `cmd/<app>/` (entry point
   and commands), `internal/` (app-specific packages), `pkg/` (reusable packages), `api/` (API
   contracts), `configs/` (configuration), and `deploy/` (Helm chart).
 - CLI: `cobra`; logging: `zap`; HTTP API contract: OpenAPI spec at `apps/demo-api/api/openapi.json`,
   which MUST be updated in the same change as any API route or payload change.
-- Packaging: `ko` images, Helm charts; orchestration: Kubernetes; IaC: Pulumi (Go).
-- Environments: the `dev` stack runs on a local kind cluster with images loaded onto its nodes;
-  the `prod` stack runs on a remote Kubernetes cluster and pulls images from a registry
-  (ghcr.io). The registry, image and pull credentials MUST be set only in the Pulumi stack
-  configuration, never in chart templates or application code.
+- Packaging: `ko` images, Helm charts; orchestration: Kubernetes.
+- Environments: `dev` runs on a local kind cluster, deployed with Skaffold, with images
+  loaded onto its nodes; `prod` runs on a remote Kubernetes cluster and pulls images from a
+  registry (ghcr.io). The registry, image and pull credentials MUST be set only in values files or
+  install-time flags, never in chart templates or application code.
 - Image publishing: the GitHub Actions workflow `.github/workflows/images.yaml` lints, tests,
   builds with `ko`, and publishes multi-arch, keyless-signed images with SBOM attestations to
   ghcr.io. Tags MUST be immutable: `sha-<short>` from `main`, `X.Y.Z` promoted from that build on
@@ -113,4 +113,4 @@ Rationale: dev and prod must be reproducible from the repository alone.
 - Every plan (`/speckit-plan`) MUST include a Constitution Check; any violation MUST be recorded
   with justification in the plan's Complexity Tracking, or the design changed.
 
-**Version**: 1.3.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-10-14
+**Version**: 1.4.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-01
