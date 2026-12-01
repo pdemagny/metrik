@@ -5,22 +5,21 @@ weight: 30
 
 # Deployment
 
-Metrik ships as a container image (built with [ko](https://ko.build)) and a Helm chart, deployed
-by a Pulumi program. The repository has two stacks:
+Each app ships as a container image (built with [ko](https://ko.build)) and a Helm chart. The
+repository has two environments:
 
-- `dev` runs on a local [kind](https://kind.sigs.k8s.io) cluster. Images are built on your machine
-  and loaded straight onto its nodes, so no registry is involved.
+- `dev` runs on a local [kind](https://kind.sigs.k8s.io) cluster, deployed with
+  [Skaffold](https://skaffold.dev). Images are built on your machine and loaded straight onto its
+  nodes, so no registry is involved.
 - `prod` runs on a remote Kubernetes cluster and pulls signed images published to ghcr.io by the
-  repository's `images` workflow.
+  repository's `images` workflow, installed with plain `kubectl` and `helm` commands.
 
-The image source is stack configuration only. The same charts and values files work with any
-registry. All commands run from the repository root.
+The image source is set in values files or install-time flags only. The same charts and values
+files work with any registry. All commands run from the repository root.
 
 ## Prerequisites
 
 - The tools of the [getting started](../README.md#getting-started) section (`mise install`).
-- A Pulumi Cloud account (free tier available) and `pulumi login`. Skip this if you already have
-  an organization where you can create projects and stacks.
 - For `dev`: Docker (kind runs its nodes as containers).
 - For `prod`: a kubeconfig context for the remote cluster, and read access to the registry.
 
@@ -35,40 +34,37 @@ registry. All commands run from the repository root.
 kind create cluster --name dev --image kindest/node:v1.37.0 --wait 5m
 ```
 
-### 2. Build and deploy
+### 2. Deploy
 
-The stack deploys both the Demo API and Metrik, so build both images. `KO_DOCKER_REPO=kind.local`
-tells ko to load them onto the kind nodes instead of pushing them.
+Skaffold builds both images with ko, loads them onto the kind nodes and installs both charts (the
+Demo API and Metrik):
 
 ```shell
 kubectx kind-dev
-export KO_DOCKER_REPO=kind.local KIND_CLUSTER_NAME=dev
-(cd apps/demo-api/ && ko build ./cmd/demo-api --base-import-paths -t 0.1.0)
-(cd apps/metrik/ && ko build ./cmd/metrik --base-import-paths -t 0.1.0)
-(cd pulumi/ && pulumi up --stack dev --config-file Pulumi.dev.yaml)
+skaffold run -p dev
 ```
 
-Pulumi creates one namespace per release (`<stack>-<namespace>`, with the `restricted` pod
-security level enforced) and one Helm release per entry of the stack's `metrik:releases`:
+`-p dev` is required here: the `dev` profile only activates by itself on `skaffold dev` with the
+`kind-dev` context, not on `skaffold run`.
 
-```yaml
-config:
-  kubernetes:context: kind-dev
-  metrik:releases:
-    - name: metrik
-      namespace: metrik
-      chartPath: "../apps/metrik/deploy/chart/metrik/"
-      chartValuesFilePath: "../apps/metrik/configs/dev-values.yaml"
-      chartVersion: "0.1.0"
-      # image: ...   # optional, see "Remote deployment"; dev takes the image from its values file
-```
-
-Check the result and read the logs:
+Skaffold creates the namespaces `dev-demo-api` and `dev-metrik` without pod-security labels. Check
+the result and read the logs:
 
 ```shell
 kubectl get pods --all-namespaces | grep -E 'demo-api|metrik'
 kubectl logs -n dev-metrik deploy/dev-metrik --follow
 ```
+
+### 3. Inner loop
+
+For fast iteration, Skaffold rebuilds and redeploys both charts on every change:
+
+```shell
+kubectx kind-dev
+skaffold dev
+```
+
+Press `Ctrl+C` to stop; Skaffold removes what it deployed.
 
 ## Remote deployment (prod from a registry)
 
@@ -77,73 +73,111 @@ kubectl logs -n dev-metrik deploy/dev-metrik --follow
 
 ### 1. Get a read credential (private packages only)
 
-The ghcr.io packages are public: pulling them needs no credential, so leave out the
-`metrik:registry*` keys below and skip this step ([mode c](#pull-credential-modes)).
+The ghcr.io packages are public: pulling them needs no credential, so skip this step and use
+[mode c](#pull-credential-modes).
 
 Images in private packages, for example published from a private fork, need a GitHub personal
 access token **(classic)** with only the `read:packages` scope. GitHub Packages does not accept
 fine-grained tokens for pulling images.
 
-### 2. Configure the stack
+### 2. Create the namespaces
 
-`pulumi/Pulumi.prod.yaml` holds everything about where images come from:
-
-```yaml
-config:
-  kubernetes:context: <your remote cluster context>
-  metrik:registryServer: ghcr.io           # private packages only
-  metrik:registryUsername: <your GitHub user>  # private packages only
-  metrik:releases:
-    - name: metrik
-      namespace: metrik
-      chartPath: "../apps/metrik/deploy/chart/metrik/"
-      chartValuesFilePath: "../apps/metrik/configs/prod-values.yaml"
-      chartVersion: "0.1.0"
-      image:
-        repository: ghcr.io/pdemagny/metrik
-        tag: "0.1.0"
-        # digest: sha256:...   # optional: pin the exact image
-```
-
-For private packages, store the token encrypted in the stack, never in plain text:
+Create one namespace per app with the restricted pod-security level:
 
 ```shell
-(cd pulumi/ && pulumi config set --stack prod --secret metrik:registryPassword "<token>")
+kubectl create namespace prod-demo-api
+kubectl label namespace prod-demo-api \
+  pod-security.kubernetes.io/enforce=restricted \
+  pod-security.kubernetes.io/enforce-version=v1.35
+kubectl create namespace prod-metrik
+kubectl label namespace prod-metrik \
+  pod-security.kubernetes.io/enforce=restricted \
+  pod-security.kubernetes.io/enforce-version=v1.35
 ```
 
-`image` overrides the image of the values file. `tag` is a release (`X.Y.Z`) or a `main` build
-(`sha-<7 hex>`). Adding `digest` pins the exact image even if a tag were ever moved. Find it with:
+`v1.35` is the pinned pod-security version, which may be raised to the cluster's Kubernetes minor
+version.
+
+### 3. Pull credentials
+
+Use one mode for both charts.
+
+#### Pull-credential modes
+
+| Mode | What you do | Effect |
+| :--- | :--- | :--- |
+| a (created) | Create a `registry-credentials` secret in each namespace (command below) and add `--set 'imagePullSecrets[0].name=registry-credentials'` to the install | The pods pull with the credential you created |
+| b (existing) | Add `--set 'imagePullSecrets[0].name=<existing secret>'` to the install | The pods reference a pull secret that already exists in each namespace |
+| c (none) | Add nothing | No pull secret: public images, or nodes that pull with their own cloud identity |
+
+For mode a, run this once per namespace (`prod-demo-api`, then `prod-metrik`). The token is read
+without echo (or from a key file with `REGISTRY_TOKEN=$(<key.json)`) and reaches `kubectl` only
+through stdin: `printf` is a shell builtin, so the token is in no process argument and no history
+entry. Replace `<user>` and `<server>` (see [Other registries](#other-registries)):
+
+```shell
+read -rs REGISTRY_TOKEN
+auth=$(printf '%s:%s' '<user>' "${REGISTRY_TOKEN}" | base64 | tr -d '\n')
+printf '{"auths":{"%s":{"auth":"%s"}}}' '<server>' "${auth}" |
+  kubectl create secret generic registry-credentials --namespace prod-metrik \
+    --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin
+unset REGISTRY_TOKEN auth
+```
+
+### 4. Install
+
+Install `demo-api` first: Metrik's prod checks call it. Add the `imagePullSecrets` flag of your
+mode to each command (see the table above).
+
+```shell
+helm upgrade --install prod-demo-api apps/demo-api/deploy/chart/demo-api \
+  --namespace prod-demo-api \
+  --values apps/demo-api/configs/prod-values.yaml \
+  --set image.repository=ghcr.io/pdemagny/demo-api \
+  --set image.tag=0.1.0 \
+  --wait --timeout 2m
+
+helm upgrade --install prod-metrik apps/metrik/deploy/chart/metrik \
+  --namespace prod-metrik \
+  --values apps/metrik/configs/prod-values.yaml \
+  --set image.repository=ghcr.io/pdemagny/metrik \
+  --set image.tag=0.1.0 \
+  --wait --timeout 2m
+```
+
+`image.tag` is a release (`X.Y.Z`) or a `main` build (`sha-<7 hex>`). To pin the exact image even
+if a tag were ever moved, append its digest as `<tag>@sha256:<digest>`, found with:
 
 ```shell
 crane digest ghcr.io/pdemagny/metrik:0.1.0
 ```
 
-### 3. Deploy
+```shell
+--set image.tag=0.1.0@sha256:<64 hex>
+```
+
+To use your own values, pass another `--values` file after the prod one and point its `checks` at
+your own endpoints. To change checks later, update the values and run `helm upgrade --install`
+again; Metrik reloads the mounted file without a restart (the kubelet refreshes ConfigMap mounts
+after a short delay). Check the result:
 
 ```shell
-(cd pulumi/ && pulumi up --stack prod --config-file Pulumi.prod.yaml)
 kubectl get pods -n prod-metrik -o jsonpath='{.items[*].spec.containers[*].image}'
 ```
 
-### Pull-credential modes
+### Setting rules
 
-A stack uses one of three modes. The mode applies to every release in the stack.
+- `image.repository` has no tag and no digest.
+- `image.tag` is `X.Y.Z` or `sha-<7 hex>`, optionally followed by `@sha256:<64 hex>`.
+- Use exactly one credential mode.
 
-| Mode | Stack keys | Effect |
-| :--- | :--- | :--- |
-| a (created) | `metrik:registryServer`, `metrik:registryUsername`, `metrik:registryPassword` (secret) | Pulumi creates a `registry-credentials` pull secret in each release namespace and references it |
-| b (existing) | `metrik:imagePullSecret: <name>` | Releases reference a pull secret that already exists in each namespace |
-| c (none) | none of the above | No pull secret: public images, or nodes that pull with their own cloud identity |
+Nothing enforces these rules before the install until the operator exists.
 
 ### When it fails
 
-- **Invalid configuration** fails at `pulumi preview`, before anything changes in the cluster,
-  naming the release or keys. Examples: an `image` without `tag`, a `repository` that contains a
-  tag or digest, a malformed `digest`, only some of the three credential keys, or both modes a
-  and b.
-- **Images that cannot be pulled**, because of a wrong tag or bad credentials, fail the release
-  after 2 minutes with the release name (`prod-metrik`) in the error. Inspect the pod events with
-  `kubectl describe pod -n prod-metrik`.
+- There is no pre-install validation: a wrong value is only caught when the pods start.
+- An image that cannot be pulled, because of a wrong tag or bad credentials, fails `helm` after 2
+  minutes. Inspect the pod events with `kubectl describe pod -n prod-metrik`.
 
 ## Published images
 
@@ -162,8 +196,7 @@ The `images` workflow (`.github/workflows/images.yaml`) builds both images with 
   tag to its signed images. A tag pushed by hand publishes nothing.
 - There is **no `latest` tag**, and no other tag that moves. To try a release candidate, pin its
   commit's `sha-<7 hex>`.
-- Image tags and chart versions are independent. Stacks that pull from a registry always set the
-  image tag.
+- Image tags and chart versions are independent. Remote installs always set `image.tag`.
 - All images are kept, so any `sha-<7 hex>` stays deployable.
 - Tags named `sha256-<digest>.sig`, `.att` or `.sbom` are signatures, attestations and SBOMs
   attached to an image, not image tags.
@@ -187,8 +220,9 @@ cosign verify-attestation --type spdxjson \
 
 ## Other registries
 
-The stack does not depend on ghcr.io. To use another registry, push the images there with ko,
-then change only `image.repository` and the credential keys. For example:
+The charts do not depend on ghcr.io. To use another registry, push the images there with ko,
+then change only `image.repository` and the credential inputs of the mode a command (`<server>`,
+`<user>`, token). For example:
 
 ```shell
 export KO_DOCKER_REPO=<registry prefix below>
@@ -200,8 +234,8 @@ Signing is up to you there: the workflow only signs what it publishes to ghcr.io
 ### Docker Hub
 
 - **Repository**: `docker.io/<user>/metrik`, so `KO_DOCKER_REPO=docker.io/<user>`.
-- **Mode a**: `registryServer: https://index.docker.io/v1/`, your username, and a read-only
-  [access token](https://docs.docker.com/security/for-developers/access-tokens/) as the password.
+- **Mode a**: `<server>` is `https://index.docker.io/v1/`, `<user>` your username, and a read-only
+  [access token](https://docs.docker.com/security/for-developers/access-tokens/) as the token.
   The token lasts until you revoke it.
 
 ### Google Artifact Registry
@@ -209,16 +243,16 @@ Signing is up to you there: the workflow only signs what it publishes to ghcr.io
 - **Repository**: `<region>-docker.pkg.dev/<project>/<repository>/metrik`.
 - **Preferred, mode c**: on GKE, give the node service account (or the Workload Identity of the
   namespace) the *Artifact Registry Reader* role. No pull secret is needed.
-- **Mode a**: `registryServer: <region>-docker.pkg.dev`, `registryUsername: _json_key`, and a
-  service-account JSON key as the password. The key lasts until it is deleted, so rotate it.
+- **Mode a**: `<server>` is `<region>-docker.pkg.dev`, `<user>` is `_json_key`, and a
+  service-account JSON key as the token. The key lasts until it is deleted, so rotate it.
 
 ### Amazon ECR
 
 - **Repository**: `<account>.dkr.ecr.<region>.amazonaws.com/metrik`.
 - **Preferred, mode c**: on EKS, attach `AmazonEC2ContainerRegistryReadOnly` to the node role.
   No pull secret is needed.
-- **Mode a only for short tests**: `registryUsername: AWS`, and the password from
-  `aws ecr get-login-password`. **It expires after 12 hours**, after which new pods fail to pull.
+- **Mode a only for short tests**: `<server>` is `<account>.dkr.ecr.<region>.amazonaws.com`,
+  `<user>` is `AWS`, and the token comes from `aws ecr get-login-password`. **It expires after 12 hours**, after which new pods fail to pull.
   Nothing refreshes it automatically.
 
 ## The Helm chart
@@ -273,7 +307,7 @@ configmap:
 volumes:
   - name: metrik-config
     configMap:
-      name: dev-metrik # the release name, here <stack>-<release>
+      name: dev-metrik # the release name, here <env>-<release>
 volumeMounts:
   - name: metrik-config
     mountPath: "/config"
@@ -296,46 +330,17 @@ resources:
 > The mounted ConfigMap name must match the one the chart creates: the release name, or
 > `configmap.name` when set.
 
-### Using the chart without Pulumi
-
-On an existing cluster with an image in a registry, you can install the chart directly:
-
-```shell
-helm install metrik apps/metrik/deploy/chart/metrik \
-  --namespace monitoring --create-namespace \
-  --values my-values.yaml \
-  --set image.repository=registry.example.com/metrik \
-  --set image.tag=0.1.0
-```
-
-Point the `checks` of `my-values.yaml` at your own endpoints. To change checks later, update the
-values and run `helm upgrade`; Metrik reloads the mounted file without a restart (the kubelet
-refreshes ConfigMap mounts after a short delay).
-
-## Inner loop with Skaffold
-
-For fast iteration closer to production, Skaffold builds with ko and deploys both charts to the
-`dev` cluster on every change:
-
-```shell
-kubectx kind-dev
-skaffold dev
-```
-
-Press `Ctrl+C` to stop; Skaffold removes what it deployed.
-
 ## Upgrading from the `api` names
 
 The Demo API used to be deployed as `api`. If an environment predates the rename:
 
-- **Names**: the release and namespace `<stack>-api` are now `<stack>-demo-api`, and the image
+- **Names**: the release and namespace `<env>-api` are now `<env>-demo-api`, and the image
   `kind.local/api` is now `kind.local/demo-api`. Rebuild the image with the command from
-  [Build and deploy](#2-build-and-deploy).
+  [Deploy](#2-deploy).
 - **Address**: the Demo API now answers at
-  `http://<stack>-demo-api.<stack>-demo-api.svc.cluster.local:8080`. Update any Metrik settings of
-  your own that still point at `<stack>-api.<stack>-api`.
-- **Pulumi**: the next `pulumi up` creates the new release and namespace and deletes the old ones.
-- **Skaffold or manual installs**: remove what is left by hand:
+  `http://<env>-demo-api.<env>-demo-api.svc.cluster.local:8080`. Update any Metrik settings of
+  your own that still point at `<env>-api.<env>-api`.
+- **Leftovers**: remove what is left by hand:
 
   ```shell
   helm uninstall dev-api -n dev-api
@@ -344,13 +349,15 @@ The Demo API used to be deployed as `api`. If an environment predates the rename
 
 ## Cleanup
 
-```shell
-export PULUMI_ORG=<NAME_OF_YOUR_PULUMI_ORG>
-for stack in dev prod; do
-    (cd pulumi/ && pulumi destroy --stack "${stack}" && \
-    pulumi stack rm --force --preserve-config "${PULUMI_ORG:?PULUMI_ORG must not be empty}/metrik/${stack}")
-done
-pulumi logout
+Remove the prod releases, and the dev ones with Skaffold (or `Ctrl+C` after `skaffold dev`), then
+the kind cluster:
 
+```shell
+helm uninstall prod-metrik -n prod-metrik
+helm uninstall prod-demo-api -n prod-demo-api
+skaffold delete -p dev
 kind delete cluster --name dev
 ```
+
+Deleting the prod namespaces (`kubectl delete namespace …`) is optional and also removes the pull
+secrets.

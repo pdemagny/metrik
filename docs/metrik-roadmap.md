@@ -18,7 +18,7 @@ What is planned next. Items are not ordered and carry no dates.
 - Retries with exponential backoff on transient failures
 - Per-check overrides and hot configuration reload
 - Circuit breaker for endpoints that keep failing
-- Helm charts and Pulumi deployment, with an OpenAPI-described Demo API
+- Helm charts, with an OpenAPI-described Demo API
 - Signed multi-arch images published to ghcr.io, and deployment from a registry
 - Faster CI checks: parallel lint and test jobs, only on changed modules, with Go caches
 - Releases through a release-please PR
