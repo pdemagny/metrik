@@ -13,7 +13,7 @@ knows nothing about Metrik.
 | :-------------- | :----------------------------------------------------------------------------------- |
 | `apps/metrik`   | The health checker (CLI built with cobra, logging with zap)                          |
 | `apps/demo-api` | The Demo API: a standalone HTTP service with live, slow and flaky readiness endpoints |
-| `pulumi/`       | Pulumi (Go) program deploying both Helm charts to a cluster                          |
+| `apps/*/deploy/chart` | Helm chart of each application                                                 |
 | `skaffold.yaml` | In-cluster development loop                                                          |
 
 Inside `apps/metrik`, `cmd/metrik/` only wires commands, flags and configuration. The logic lives
@@ -82,7 +82,8 @@ flowchart LR
     Img -->|loaded into| Kind[("dev: kind cluster")]
     Src -->|ko build, CI on main| Reg[("ghcr.io/pdemagny/metrik<br/>sha-&lt;short&gt;, X.Y.Z, signed")]
     Reg -->|pulled by| Remote[("prod: remote cluster")]
-    Stack["Pulumi stack<br/>Pulumi.dev.yaml / Pulumi.prod.yaml"] -->|pulumi up| Release["Helm releases"]
+    Skaffold["skaffold run / dev"] -->|dev| Release["Helm releases"]
+    Helm["helm upgrade --install"] -->|prod| Release
     Chart["Helm charts<br/>apps/*/deploy/chart"] --> Release
     Values["configs/*-values.yaml"] --> Release
     Release --> Kind
@@ -90,7 +91,7 @@ flowchart LR
 
     subgraph Cluster["Each cluster"]
         direction TB
-        NS["Namespace<br/>(pod security: restricted)"]
+        NS["Namespace<br/>(prod: pod security restricted)"]
         CM["ConfigMap metrik.yaml"]
         Dep["Deployment metrik"]
         Api["Deployment demo-api"]
@@ -102,9 +103,7 @@ flowchart LR
     end
 ```
 
-The image source is set per stack: `dev` takes the kind-loaded image from its values file, `prod`
-sets a registry image and pull credentials in `Pulumi.prod.yaml` (see
+The image source is set per environment: `dev` uses Skaffold, which builds with ko and deploys the
+same charts to the `kind-dev` cluster on every change; `prod` sets a registry image and pull
+credentials as `helm upgrade --install` flags (see
 [Deployment](metrik-deployment.md#remote-deployment-prod-from-a-registry)).
-
-Skaffold shortcuts this path during development: it builds with ko and deploys the same charts to
-the `kind-dev` cluster on every change.

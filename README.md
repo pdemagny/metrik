@@ -9,7 +9,7 @@
 Metrik is an automated health checker for web applications. It probes HTTP health endpoints at a
 regular interval, measures response time and status, understands application-level health
 indicators in the response body, and raises alerts when something degrades. It ships with a Demo
-API to monitor, Helm charts, and a Pulumi program to deploy everything to Kubernetes.
+API to monitor, and Helm charts to deploy everything to Kubernetes.
 
 ## Features
 
@@ -30,9 +30,9 @@ API to monitor, Helm charts, and a Pulumi program to deploy everything to Kubern
 - **Safe by default**: TLS 1.2+, no redirect following, graceful shutdown, and containers running
   as non-root with a restricted security context.
 - **Deployment included**: a Helm chart per application, images built with
-  [ko](https://ko.build) and published signed to ghcr.io by CI, [Pulumi](https://www.pulumi.com)
-  stacks for `dev` (local kind) and `prod` (any cluster, any registry), and a
-  [Skaffold](https://skaffold.dev) loop for in-cluster development.
+  [ko](https://ko.build) and published signed to ghcr.io by CI, a
+  [Skaffold](https://skaffold.dev) loop for `dev` (local kind), and documented Helm commands for
+  `prod` (any cluster, any registry).
 - **Demo API**: a small standalone service with live, slow and flaky readiness endpoints to
   practice on. It knows nothing about Metrik and is documented with an OpenAPI spec
   (`apps/demo-api/api/openapi.json`, served at `/openapi`).
