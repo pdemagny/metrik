@@ -1,4 +1,17 @@
-# Brief: Remove Pulumi from metrik; Helm charts become the deployable unit
+# /feat state: Remove Pulumi from metrik; Helm charts become the deployable unit
+
+- Branch: remove-pulumi Worktree: /home/pierre/Projects/metrik/.claude/worktrees/brief-remove-pulumi
+- Size: small
+- Agents: specifier a3d206e3a128c7103, planner af279b3f8d4b9b111, tasker a8a9bdf07dc7dbcb5 (for SendMessage)
+- Current phase: done (shipping)
+- Conventions: Conventional commits type(scope): short message, one logical change per commit, concise; never co-author, the user is the only author; stage only task files, mention unrelated changes; zsh: quote variables; rm/cp/mv are -i aliases: use command rm -f, command cp -f, command mv -f; in worktrees call /usr/bin/git directly, one plain command per call; pin every version, never latest (runners like ubuntu-26.04, exact tools in .mise.toml, actions by commit SHA, immutable image tags)
+- Allowed Spec Kit hooks: none
+- Map: none
+- Issue: #25
+- Gates: none
+
+## Brief
+
 - Size: small — ~20 tasks expected: delete one Go module, drop its references from CI/tooling/config, rewrite the deployment doc and touch four other docs and the constitution; no new dependency
 - Short name: remove-pulumi
 - Kind: feat
@@ -147,3 +160,38 @@ maintainer and anyone deploying metrik) should be able to deploy with Helm alone
 - Not a breaking change for consumers: images, charts and their values are unchanged.
 - Repo conventions (`AGENTS.md`): one logical change per commit, conventional commits, only
   task-related files staged.
+
+## Log
+
+- [x] 0 Setup — brief specs/briefs/remove-pulumi.md, size small, no gates, no hooks; #25 set to In progress; worktree brief-remove-pulumi reused (session already pinned there, EnterWorktree and git worktree add refused)
+- [x] 2 Specify [soft] — spec.md written
+    - Stories: US1 Deploy locally without Pulumi (P1); US2 Deploy to a remote cluster with plain commands (P1); US3 Repository carries no Pulumi module or reference (P1); US4 Docs and constitution describe Helm and Skaffold (P2)
+    - Requirements: 17; FR-001 pulumi dir gone; FR-002 no pulumi mention outside specs/ and CHANGELOG.md; FR-008 prod commands with prod-demo-api/prod-metrik; FR-010 digest via tag@sha256; FR-015 constitution 1.4.0
+    - Spec assumptions: 1. Only the maintainer deploys through Pulumi, so no migration section (recommended: keep as written); 2. Validation and PSA become manual documented steps until the operator (recommended: keep as written); 3. Constitution MINOR bump to 1.4.0 (recommended: keep as written)
+    - Unchecked checklist items: none
+- [x] 3 Plan — merged with 4; assumptions needing you: none; constitution: pass; blockers: none; size trigger: none
+- [x] 4 Design review [soft] — auto-applied D1, D2, D3
+    - D1 plan.md: Deployment doc, "Every bracketed --set is single-quoted... read -rs (R6)" and contracts/deploy-commands.md — Registry token passed as a `kubectl create secret --docker-password` argument is visible in the process list and shell history (mode a); `read -rs` only protects the typing
+    - D2 plan.md: Deployment doc, last paragraph (R7) — The new pod-security enforce-version `v1.35` is pinned independently of the target cluster version and of kubectl 1.37.3; the doc does not say it must be bumped or why — rec: apply
+    - D3 plan.md: Testing / quickstart — SC-001 / FR-002 search "pulumi" over the whole tree, but the plan's file list never states the grep command or exclusions, such as the untracked `.specify/feature.json` and `.git` — rec: apply
+    - spec assumptions: kept as recommended
+- [x] 3 Plan — amended (D1, D2, D3); assumptions needing you: none; constitution: pass; blockers: none; size trigger: none
+- [x] 5 Tasks [hard] — 1 CRITICAL/HIGH findings
+    - answer: changed (user: "ok")
+- [x] 5 Tasks [soft] — 24 tasks; story.sh: match; analyze ran
+- [x] 6 US1 — not verified:
+    - T004 → mise run docs (anchor `#2-deploy`) → not run in this story, belongs to T023; `#2-build-and-deploy` link in "Upgrading from the api names" is stale until T009 (US2)
+    - wrote: specs/006-remove-pulumi/tasks.md
+- [x] 6 US2 — not verified: none
+- [x] 6 US3 — not verified:
+    - T014 → JSON5 parse of .github/renovate.json5 → npx json5 download was denied by the permission classifier; edit removed whole rule objects only, comment kept
+    - wrote: specs/006-remove-pulumi/tasks.md
+- [x] 6 US4 — not verified:
+    - T024 → quickstart manual kind run (skaffold run -p dev, skaffold dev) and image workflow on PR → no kind cluster/PR in this run
+    - T023 → rendered Delivery diagram → not viewed visually; build had no errors and anchor headings exist
+    - T014 → JSON5 parse of .github/renovate.json5 → no installed JSON5 parser, download not allowed
+    - wrote: specs/006-remove-pulumi/tasks.md
+- [x] 6 Implement [soft] — tasks done: 24 (5 not verified); checks pass
+- [!] 7 Code review — report missing: 7-7c+7d+7e.md; fresh spawn 1 of 1
+- [x] 7 Code review [soft] — auto-applied none; untested: US1/US2/US4 live runs (kind, remote cluster, docs build and rendered diagram)
+- [x] 8 Ship
