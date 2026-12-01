@@ -84,7 +84,6 @@ linters:
             - github.com/wI2L/fizz
             - github.com/wI2L/fizz/openapi
             - github.com/loopfz/gadgeto/tonic
-            - github.com/pulumi
             - github.com/spf13/cobra
             - github.com/spf13/pflag
             - github.com/spf13/viper
@@ -96,9 +95,6 @@ linters:
             - metrik/pkg
             - metrik/internal
             - demo-api/internal
-            - pulumi/internal/stack
-            - pulumi/internal/utils
-            - pulumi/pkg/helm/release
           deny:
             - pkg: "math/rand$"
               desc: use math/rand/v2

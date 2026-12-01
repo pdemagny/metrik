@@ -15,7 +15,7 @@ released, the advisory is published with credit to the reporter, unless you pref
 
 ## Scope
 
-In scope: the `metrik` application, its Helm chart, the Pulumi program and the images published to
+In scope: the `metrik` application, its Helm chart and the images published to
 `ghcr.io/pdemagny`.
 
 Out of scope: the Demo API's intentionally slow and failing endpoints, which exist to exercise

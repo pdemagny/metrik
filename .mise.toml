@@ -10,7 +10,6 @@ kind = "0.33.0"
 ko = "0.19.1"
 kubectl = "1.37.3"
 kubectx = "0.11.0"
-pulumi = "3.278.0"
 "pypi:specify-cli" = "1.4.5"
 skaffold = "2.25.0"
 
@@ -21,7 +20,7 @@ jobs = 4
 description = "Lint every Go module, or those in $MODULES (without golangci-lint's auto-fix)"
 run = '''
 status=0
-for m in ${MODULES:-apps/demo-api apps/metrik pulumi}; do
+for m in ${MODULES:-apps/demo-api apps/metrik}; do
   echo "==> $m"
   (cd "$m" && golangci-lint run --fix=false ./...) || status=1
 done
@@ -33,10 +32,10 @@ description = "Run the Go tests of every module, or those in $MODULES, with the 
 env = { CGO_ENABLED = "1" }
 run = '''
 status=0
-for m in ${MODULES:-apps/demo-api apps/metrik pulumi}; do
+for m in ${MODULES:-apps/demo-api apps/metrik}; do
   echo "==> $m"
-  # Only packages with tests: ./... would also build every untested package (in pulumi, the
-  # whole Kubernetes SDK) with -race, which lint already type-checks.
+  # Only packages with tests: ./... would also build every untested package with -race, which
+  # lint already type-checks.
   (cd "$m" && go test -race -count=1 $(go list -f '{% raw %}{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}{% endraw %}' ./...)) || status=1
 done
 exit $status

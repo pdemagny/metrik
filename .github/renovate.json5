@@ -37,15 +37,6 @@
       commitMessageTopic: 'go modules',
     },
     {
-      description: 'The Pulumi program module (the Pulumi SDKs themselves are in the pulumi group).',
-      matchManagers: ['gomod'],
-      matchFileNames: ['pulumi/go.mod'],
-      groupName: 'pulumi program go modules',
-      groupSlug: 'go-pulumi',
-      semanticCommitScope: 'pulumi',
-      commitMessageTopic: 'go modules',
-    },
-    {
       description: 'The docs site (Hugo theme module, repository root).',
       matchManagers: ['gomod'],
       matchFileNames: ['go.mod'],
@@ -79,23 +70,6 @@
     },
 
     // Groups across managers: after the groups above, so they win.
-    {
-      description: 'The Pulumi SDKs and providers of the Pulumi program, and the Pulumi CLI they run with.',
-      matchManagers: ['gomod'],
-      matchPackageNames: ['github.com/pulumi/pulumi/**', 'github.com/pulumi/pulumi-*/**'],
-      groupName: 'pulumi',
-      groupSlug: 'pulumi',
-      semanticCommitScope: 'deps',
-      commitMessageTopic: 'pulumi',
-    },
-    {
-      matchManagers: ['mise'],
-      matchDepNames: ['pulumi'],
-      groupName: 'pulumi',
-      groupSlug: 'pulumi',
-      semanticCommitScope: 'deps',
-      commitMessageTopic: 'pulumi',
-    },
     {
       // The github-actions manager also reads the mise version jdx/mise-action installs.
       description: 'The GitHub Actions, the mise of the workflows and Renovate itself.',
