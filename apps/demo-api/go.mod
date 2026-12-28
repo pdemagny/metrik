@@ -3,7 +3,7 @@ module demo-api
 go 1.27.1
 
 require (
-	github.com/gin-contrib/zap v1.1.11
+	github.com/gin-contrib/zap v1.1.12
 	github.com/gin-gonic/gin v1.12.0
 	github.com/loopfz/gadgeto v0.11.6
 	github.com/wI2L/fizz v0.23.0
@@ -39,10 +39,10 @@ require (
 	go.mongodb.org/mongo-driver/v2 v2.8.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/arch v0.29.0 // indirect
-	golang.org/x/crypto v0.58.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
